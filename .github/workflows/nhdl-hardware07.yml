@@ -1,0 +1,36 @@
+name: NHDL six hardware effects
+on:
+  push:
+    branches: [master]
+    paths: ['nhdl/**', '.github/workflows/nhdl-hardware07.yml']
+  pull_request:
+    paths: ['nhdl/**', '.github/workflows/nhdl-hardware07.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify-six:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --test nhdl/tests/hardware07.test.mjs nhdl/tests/effects.test.mjs
+      - run: sudo apt-get update && sudo apt-get install -y ghdl
+      - name: Analyze simulate synthesize
+        shell: bash
+        run: |
+          set -euo pipefail
+          work=$(mktemp -d)
+          cd "$work"
+          ghdl -a --std=08 "$GITHUB_WORKSPACE/nhdl/rtl/nhdl_ternary.vhd" "$GITHUB_WORKSPACE/nhdl/rtl/nhdl_hardware07.vhd" "$GITHUB_WORKSPACE/nhdl/tests/tb_effects07.vhd"
+          ghdl -e --std=08 tb_effects07
+          ghdl -r --std=08 tb_effects07 --assert-level=error --stop-time=100us | tee simulation.log
+          grep 'PASS all six hardware effects' simulation.log
+          for kind in ram rom cdc stream share quantize; do
+            node "$GITHUB_WORKSPACE/nhdl/tools/hardware07.mjs" "@$kind" generated_hw.vhd
+            ghdl -a --std=08 generated_hw.vhd
+            ghdl --synth --std=08 generated_hw > "$kind.netlist.vhd"
+            test -s "$kind.netlist.vhd"
+          done
