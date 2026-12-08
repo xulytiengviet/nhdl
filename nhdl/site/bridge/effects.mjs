@@ -28,6 +28,10 @@ export function verifyIR(ir){
  check(Number.isInteger(ir.output)&&ir.output>=0&&ir.output<ir.nodes.length,'output');
  if(state){effects.add('clock.tick');effects.add('register.write');effects.add('reset.sync');effects.add('enable.read')}
  else effects.add('port.write');
+ // v0.1 emits an expression tree, not shared DAGs: bound expansion and reject dead nodes.
+ const uses=Array(ir.nodes.length).fill(0);uses[ir.output]++;
+ for(const n of ir.nodes)for(const arg of n.args)uses[arg]++;
+ check(uses.every(n=>n===1),'shared or unreachable expression node');
  const inferred=[...effects].sort();
  check(exact(ir.effects,inferred),'effect evidence mismatch');
  check(exact(ir.clock,state?{domain:'clk',edge:'rising',reset:'O',priority:'reset>enable'}:null),'clock contract');
