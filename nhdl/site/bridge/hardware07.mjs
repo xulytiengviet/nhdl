@@ -40,8 +40,8 @@ function parseHardwareBila(source){
  const ast=parse(source).ast, fn=ast.body[0], ret=fn?.body?.body?.[0], call=ret?.argument;
  if(ast.body.length!==1||fn?.type!=='FunctionDeclaration'||fn.async||fn.generator||fn.params.length!==0||fn.returnType||fn.body.body.length!==1||ret.type!=='ReturnStatement'||call?.type!=='CallExpression'||call.optional||call.callee.type!=='Identifier'||!Object.hasOwn(defs,call.callee.name))fail('hardware declaration subset');
  const kind=call.callee.name, args=call.arguments;
- if(kind==='quantize'?(args.length!==1||args[0].type!=='Literal'||typeof args[0].value!=='number'):args.length!==0)fail('hardware primitive arity');
- return {version:VERSION,kind,allow:p[0].split('allow=')[1].split(','),...(kind==='quantize'?{threshold:args[0].value}:{})};
+ if(kind==='quantize'?(args.length!==1||args[0].type!=='Literal'||!/^([1-9][0-9]{0,4})$/.test(args[0].raw||'')):args.length!==0)fail('hardware primitive arity');
+ return {version:VERSION,kind,allow:p[0].split('allow=')[1].split(','),...(kind==='quantize'?{threshold:Number(args[0].raw)}:{})};
 }
 export function exampleBila(kind){
  const m=JSON.parse(example(kind));
