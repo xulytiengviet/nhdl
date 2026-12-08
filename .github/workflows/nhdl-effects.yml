@@ -1,0 +1,29 @@
+name: NHDL Hardware Effects
+on:
+  pull_request:
+    paths: ['nhdl/**', '.github/workflows/nhdl-effects.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --test nhdl/tests/effects.test.mjs
+      - run: sudo apt-get update && sudo apt-get install -y ghdl
+      - name: Verify generated hardware
+        run: |
+          node nhdl/tools/effectc.mjs nhdl/examples/tong.bila /tmp/nhdl-comb
+          node nhdl/tools/effectc.mjs nhdl/examples/compteur.bila /tmp/nhdl-state --allow-state
+          for dir in /tmp/nhdl-comb /tmp/nhdl-state; do
+            (cd "$dir"
+             ghdl -a --std=08 "$GITHUB_WORKSPACE/nhdl/rtl/nhdl_ternary.vhd" generated.vhd tb_generated.vhd
+             ghdl -e --std=08 tb_generated
+             ghdl -r --std=08 tb_generated --assert-level=error --stop-time=100ns | tee simulation.log
+             grep 'PASS generated testbench' simulation.log
+             ghdl --synth --std=08 generated > synthesized.vhd)
+          done
