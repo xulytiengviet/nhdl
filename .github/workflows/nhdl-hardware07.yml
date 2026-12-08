@@ -28,7 +28,7 @@ jobs:
           ghdl -e --std=08 tb_effects07
           ghdl -r --std=08 tb_effects07 --assert-level=error --stop-time=100us | tee simulation.log
           grep 'PASS all six hardware effects' simulation.log
-          for kind in ram rom cdc stream share quantize; do
+          for kind in ram rom cdc cdc_trit stream share quantize; do
             node "$GITHUB_WORKSPACE/nhdl/tools/hardware07.mjs" "@$kind" generated_hw.vhd
             ghdl -a --std=08 generated_hw.vhd
             ghdl --synth --std=08 generated_hw > "$kind.netlist.vhd"

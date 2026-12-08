@@ -133,3 +133,42 @@ begin
  trit_out<=N when sample<=to_signed(-threshold,16) else
            P when sample>=to_signed(threshold,16) else O;
 end;
+
+-- One-slot bundled-data CDC handshake. Requires coordinated reset and target timing constraints.
+library ieee;
+use ieee.std_logic_1164.all;
+use work.nhdl_ternary.all;
+entity nhdl_cdc_trit is
+ port(src_clk,src_rst,dst_clk,dst_rst,in_valid,out_ready:in std_logic; in_data:in FakeTrit;
+      in_ready,out_valid:out std_logic;out_data:out FakeTrit);
+end;
+architecture rtl of nhdl_cdc_trit is
+ signal req,ack,req1,req2,ack1,ack2,full:std_logic:='0';
+ signal held,data:FakeTrit:=O;
+ signal ready_i:std_logic;
+ attribute ASYNC_REG:string;
+ attribute ASYNC_REG of req1,req2,ack1,ack2:signal is "TRUE";
+begin
+ ready_i<='1' when src_rst='0' and req=ack2 else '0';
+ in_ready<=ready_i;out_valid<=full when dst_rst='0' else '0';out_data<=data;
+ process(src_clk) begin
+  if rising_edge(src_clk) then
+   if src_rst='1' then req<='0';ack1<='0';ack2<='0';held<=O;
+   else
+    ack1<=ack;ack2<=ack1;
+    if ready_i='1' and in_valid='1' then held<=in_data;req<=not req;end if;
+   end if;
+  end if;
+ end process;
+ process(dst_clk) begin
+  if rising_edge(dst_clk) then
+   if dst_rst='1' then req1<='0';req2<='0';ack<='0';full<='0';data<=O;
+   else
+    req1<=req;req2<=req1;
+    if full='1' then
+     if out_ready='1' then full<='0';ack<=req2;end if;
+    elsif req2/=ack then data<=held;full<='1';end if;
+   end if;
+  end if;
+ end process;
+end;

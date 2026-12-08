@@ -15,6 +15,8 @@ architecture test of tb_effects07 is
  signal async_level,sync_level:std_logic:='0';
  signal iv,oready,ir,ov:std_logic:='0';signal idata,odata:FakeTrit:=O;
  signal v0,v1,r0,r1,av,tag,ar:std_logic:='0';signal result:FakeTrit;
+ signal sclk,dclk,cv,cr,dr,dv:std_logic:='0';
+ signal cdin,cdout:FakeTrit:=O;
  signal sample:signed(15 downto 0):=(others=>'0');signal q:FakeTrit;
 begin
  ram:entity work.nhdl_ram port map(clk,rst,re,we,ra,wa,wd,rd,rv);
@@ -22,11 +24,14 @@ begin
  cdc:entity work.nhdl_cdc_level port map(clk,rst,async_level,sync_level);
  stream:entity work.nhdl_stream port map(clk,rst,iv,oready,idata,ir,ov,odata);
  alu:entity work.nhdl_shared_alu port map(clk,rst,v0,v1,ar,P,P,N,N,r0,r1,av,tag,result);
+ crossing:entity work.nhdl_cdc_trit port map(sclk,rst,dclk,rst,cv,dr,cdin,cr,dv,cdout);
  quant:entity work.nhdl_quantizer port map(sample,q);
  process
   procedure tick is begin clk<='0';wait for 5 ns;clk<='1';wait for 5 ns;end;
+  procedure st is begin sclk<='0';wait for 3 ns;sclk<='1';wait for 3 ns;end;
+  procedure dt is begin dclk<='0';wait for 7 ns;dclk<='1';wait for 7 ns;end;
  begin
-  tick;rst<='0';wait for 1 ns;
+  st;dt;tick;rst<='0';wait for 1 ns;
   assert ov='0' and av='0' and rv='0' and sync_level='0' severity failure;
   for i in 0 to 15 loop wa<=to_unsigned(i,4);wd<=to_trit((i mod 3)-1);we<='1';tick;end loop;
   we<='0';re<='1';
@@ -51,6 +56,16 @@ begin
   ar<='0';tick;assert av='1' and tag='1' and result=P and r0='0' and r1='0' severity failure;
   ar<='1';tick;assert tag='0' and result=N severity failure;
   v0<='0';v1<='0';tick;assert av='0' severity failure;
+  -- Distinct clocks: transfer all four encodings with destination stall and acknowledgement.
+  for j in 0 to 3 loop
+   case j is when 0=>cdin<=N; when 1=>cdin<=O; when 2=>cdin<=P; when others=>cdin<=X; end case;
+   cv<='1';dr<='0';wait for 1 ns;assert cr='1' severity failure;st;cv<='0';
+   assert cr='0' severity failure;
+   dt;dt;dt;assert dv='1' and cdout=cdin severity failure;
+   dt;st;assert dv='1' and cdout=cdin and cr='0' severity failure;
+   dr<='1';dt;assert dv='0' severity failure;st;st;assert cr='1' severity failure;
+   dt;assert dv='0' severity failure;
+  end loop;
   for i in -32768 to 32767 loop sample<=to_signed(i,16);wait for 1 ns;
    if i<=-64 then assert q=N severity failure;
    elsif i>=64 then assert q=P severity failure;
